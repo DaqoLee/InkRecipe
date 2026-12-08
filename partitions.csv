@@ -1,0 +1,11 @@
+﻿# 双 app 分区表（OTA 远程升级），16MB Flash
+# model 分区存放 esp-sr 语音模型（srmodels.bin，约 2.6MB）
+# ota_0/ota_1 各 6MB：固件含全覆盖中文字体（约 2.2MB）
+# 首次需串口烧录本分区表；之后经 POST /api/ota 远程更新
+# Name,    Type, SubType, Offset,   Size,     Flags
+nvs,       data, nvs,     0x9000,   0x6000,
+otadata,   data, ota,     0xf000,   0x2000,
+phy_init,  data, phy,     0x11000,  0x1000,
+ota_0,     app,  ota_0,   0x20000,  0x600000,
+ota_1,     app,  ota_1,   0x620000, 0x600000,
+model,     data, ,        0xC20000, 0x3E0000,

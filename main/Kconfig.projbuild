@@ -1,0 +1,89 @@
+menu "语音助手设置"
+
+    config ASSISTANT_WIFI_SSID
+        string "Wi-Fi 名称 (SSID)"
+        default "myssid"
+        help
+            ESP32-S3 自带 2.4GHz Wi-Fi。
+
+    config ASSISTANT_WIFI_PASSWORD
+        string "Wi-Fi 密码"
+        default "mypassword"
+
+    config ASSISTANT_WIFI_SSID2
+        string "备用 Wi-Fi 名称（主网络连不上时自动切换）"
+        default ""
+
+    config ASSISTANT_WIFI_PASSWORD2
+        string "备用 Wi-Fi 密码"
+        default ""
+
+    config ASSISTANT_API_KEY
+        string "阿里云百炼 API Key"
+        default ""
+        help
+            在 https://bailian.console.aliyun.com 创建。
+            语音识别、语音合成、对话三个接口共用这一个 Key。
+
+    config ASSISTANT_WS_HOST
+        string "百炼 WebSocket 域名"
+        default "dashscope.aliyuncs.com"
+
+    config ASSISTANT_LLM_URL
+        string "对话接口地址"
+        default "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+
+    config ASSISTANT_LLM_MODEL
+        string "对话模型"
+        default "qwen-plus"
+
+    config ASSISTANT_ASR_MODEL
+        string "语音识别模型"
+        default "paraformer-realtime-v2"
+
+    config ASSISTANT_TTS_MODEL
+        string "语音合成模型"
+        default "cosyvoice-v3-flash"
+
+    config ASSISTANT_TTS_VOICE
+        string "语音合成音色"
+        default "longanyang"
+        help
+            音色必须与模型的版本匹配：
+            cosyvoice-v3-flash 用 longanyang / longxiaochun_v3 等；
+            cosyvoice-v2 用 longxiaochun_v2 / longwan_v2 等。
+            混用会返回 engine error 418。
+
+    config ASSISTANT_MIC_GAIN_MULT
+        int "麦克风数字增益倍数"
+        range 1 8
+        default 2
+        help
+            INMP441 没有硬件增益寄存器，这里是软件放大。
+            代码已内置 x4 前置增益，此项是在其之上的额外倍数。
+            识别经常「没听清」就调到 3~4；声音破音就调回 1。
+
+    config ASSISTANT_SPK_VOLUME
+        int "扬声器软件音量 (0-100)"
+        range 0 100
+        default 80
+        help
+            MAX98357 无音量寄存器，此为软件缩放。
+
+    config ASSISTANT_MAX_RECORD_MS
+        int "单次最长录音时长 (毫秒)"
+        range 2000 25000
+        default 20000
+
+    config DISPLAY_FORCE_RENDER
+        bool "开机立即渲染日历/菜谱（测试用）"
+        default n
+        help
+            正常关闭：开机先显示 TF 卡照片，到时段边界再切换。
+            打开后开机即渲染当前时段内容，便于验证排版。
+
+    config DISPLAY_TEST_DINNER
+        bool "强制显示晚餐菜谱页（测试用）"
+        default n
+
+endmenu

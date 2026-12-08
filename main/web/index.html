@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>语音助手后台</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--line:#e3e6ea;--txt:#1f2328;--sub:#6b7280;--acc:#2563eb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:13px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+label{display:block;font-size:13px;color:var(--sub);margin:12px 0 5px}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--txt)}
+textarea{resize:vertical;min-height:88px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row>div{flex:1;min-width:200px}
+button{padding:9px 18px;border:0;border-radius:7px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+button.ghost{background:#fff;color:var(--txt);border:1px solid var(--line)}
+button:disabled{opacity:.55;cursor:default}
+.bar{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.msg{font-size:13px;color:var(--sub)}
+.msg.ok{color:#15803d}.msg.err{color:#b91c1c}
+.hist{border:1px solid var(--line);border-radius:8px;padding:11px 13px;margin-bottom:9px;background:#fafbfc}
+.hist .u{font-weight:600}
+.hist .a{color:var(--sub);margin-top:4px}
+.empty{color:var(--sub);font-size:13px}
+.tip{font-size:12px;color:var(--sub);margin-top:6px}
+.dish{border:1px solid var(--line);border-radius:8px;padding:11px 13px;margin-bottom:9px;background:#fafbfc}
+.dish .dn{font-weight:600;font-size:15px}
+.dish .dm{font-size:12px;color:var(--sub);margin-left:6px}
+.dish .dd{font-size:13px;color:var(--sub);margin-top:5px;white-space:pre-wrap}
+.dish .da{margin-top:8px;display:flex;gap:8px}
+.dish .da button{padding:4px 12px;font-size:13px}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;background:#eef2ff;color:#3730a3;font-size:11px}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;background:#eef2ff;color:#3730a3;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>语音助手后台</h1>
+  <div class="sub">设备 <span id="ip" class="badge">—</span> · 修改后立即生效，断电不丢</div>
+
+  <div class="card">
+    <h2>声音</h2>
+    <div class="row">
+      <div>
+        <label>合成模型</label>
+        <select id="tts_model">
+          <option value="cosyvoice-v3-flash">cosyvoice-v3-flash</option>
+          <option value="cosyvoice-v2">cosyvoice-v2</option>
+        </select>
+      </div>
+      <div>
+        <label>音色</label>
+        <select id="tts_voice"></select>
+      </div>
+    </div>
+    <div class="tip">音色必须与模型版本匹配：v3-flash 用 longanyang 等；v2 用 longxiaochun_v2 等。混用会报错。</div>
+    <label>自定义音色（留空则用上面下拉选择）</label>
+    <input id="voice_custom" placeholder="例如 longxiaochun_v3">
+  </div>
+
+  <div class="card">
+    <h2>大模型</h2>
+    <label>对话模型</label>
+    <select id="llm_preset">
+      <option value="qwen-plus">qwen-plus（均衡）</option>
+      <option value="qwen-flash">qwen-flash（更快更省）</option>
+      <option value="qwen-max">qwen-max（最强）</option>
+      <option value="__custom">自定义…</option>
+    </select>
+    <label>自定义模型名</label>
+    <input id="llm_model" placeholder="例如 qwen-plus">
+  </div>
+
+  <div class="card">
+    <h2>对话记录</h2>
+    <div id="hist"><div class="empty">加载中…</div></div>
+    <div class="bar">
+      <button class="ghost" id="btn_refresh_hist">刷新</button>
+      <button class="ghost" id="btn_clear_hist">清空对话记录</button>
+      <span class="msg" id="hist_msg"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>角色设定</h2>
+    <label>系统提示词（决定它的性格与说话方式）</label>
+    <textarea id="persona" rows="5"></textarea>
+    <div class="bar">
+      <button class="ghost" id="btn_default_persona">恢复默认角色</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>长期记忆</h2>
+    <label>关于你的固定信息，每次对话自动带上</label>
+    <textarea id="memory" rows="5" placeholder="例如：我姓王，住在杭州，喜欢简短回答，家里有一只叫豆豆的猫。"></textarea>
+    <div class="tip">这里的内容长期保留；下面的对话记录只保留最近几轮，重启清空。</div>
+  </div>
+
+  <div class="bar">
+    <button id="btn_save">保存设置</button>
+    <button class="ghost" id="btn_reload">重新读取</button>
+    <span class="msg" id="save_msg"></span>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>屏幕模式</h2>
+    <div class="tip" style="margin-bottom:10px">电源键：单击唤醒对话 · 双击换内容 · 长按3秒显示后台二维码 · 单击后紧接长按3秒关机。</div>
+    <label><input type="radio" name="screen_mode" value="0" style="width:auto;margin-right:8px">混合（默认）：饭点菜谱，其他时间按下方空闲设置</label>
+    <label><input type="radio" name="screen_mode" value="1" style="width:auto;margin-right:8px">菜谱：只显示菜谱，到点更换，双击换菜</label>
+    <label><input type="radio" name="screen_mode" value="2" style="width:auto;margin-right:8px">日历：只显示日历，名言/歌曲在下方选择，双击换内容</label>
+    <label><input type="radio" name="screen_mode" value="3" style="width:auto;margin-right:8px">照片：只显示照片，双击换下一张</label>
+    <div id="smode_preview" style="display:none;margin-top:12px">
+      <div class="tip" style="margin-bottom:6px">排版示意（确认后设备才切换）：</div>
+      <div id="smode_thumb"></div>
+    </div>
+    <div class="bar">
+      <button id="btn_smode_confirm" style="display:none">确认切换</button>
+      <span class="msg" id="smode_msg"></span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:20px" id="idle_card">
+    <h2 id="idle_title">空闲时间显示</h2>
+    <div class="tip" style="margin-bottom:10px" id="idle_tip">混合模式的非饭点时段显示什么。选择后先看示意，确认才生效。</div>
+    <label><input type="radio" name="idle_mode" value="0" style="width:auto;margin-right:8px">日历＋每日英语名言</label>
+    <label><input type="radio" name="idle_mode" value="1" style="width:auto;margin-right:8px">日历＋每日歌曲推荐（自动取专辑封面）</label>
+    <label id="idle_photo_label"><input type="radio" name="idle_mode" value="2" style="width:auto;margin-right:8px">照片（在下面「照片管理」里选）</label>
+    <div id="idle_preview" style="display:none;margin-top:12px">
+      <div class="tip" style="margin-bottom:6px">排版示意（确认后设备才切换）：</div>
+      <div id="idle_thumb" style="width:360px;height:240px;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;background:#fdfdf8"></div>
+    </div>
+    <div class="bar">
+      <button id="btn_idle_confirm" style="display:none">确认切换</button>
+      <button class="ghost" id="btn_preview_idle">墨水屏预览当前内容</button>
+      <span class="msg" id="idle_msg"></span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>照片管理</h2>
+    <div class="tip" style="margin-bottom:10px">上传 JPG 存到 TF 卡，点「显示」后空闲时段全屏展示。渐进式 JPEG 不支持（手机原图一般可以）。</div>
+    <label>上传照片（.jpg，限4MB）</label>
+    <input type="file" id="photo_file" accept=".jpg,.jpeg">
+    <div class="bar">
+      <button id="btn_photo_upload">上传到TF卡</button>
+      <button class="ghost" id="btn_photo_reload">刷新列表</button>
+      <span class="msg" id="photo_msg"></span>
+    </div>
+    <div id="photo_list" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px"></div>
+    <div class="bar" id="photo_pager" style="display:none;margin-top:4px">
+      <button class="ghost" id="btn_photo_prev">上一页</button>
+      <span class="msg" id="photo_page_info"></span>
+      <button class="ghost" id="btn_photo_next">下一页</button>
+    </div>
+  </div>
+
+
+  <div class="card" style="margin-top:20px">
+    <h2>屏幕测试</h2>
+    <div class="tip" style="margin-bottom:10px">全屏显示纯色，检查坏点与颜色。进入测试后屏幕保持纯色（双击电源键切换下一种颜色），点「退出测试」恢复正常内容。刷屏一次约十几秒，请耐心等待。</div>
+    <div class="bar" style="flex-wrap:wrap;gap:8px">
+      <button class="ghost testcol" data-col="black"  style="border-left:14px solid #111">黑</button>
+      <button class="ghost testcol" data-col="white"  style="border-left:14px solid #eee">白</button>
+      <button class="ghost testcol" data-col="yellow" style="border-left:14px solid #e8b820">黄</button>
+      <button class="ghost testcol" data-col="red"    style="border-left:14px solid #c9362c">红</button>
+      <button class="ghost testcol" data-col="blue"   style="border-left:14px solid #2456a6">蓝</button>
+      <button class="ghost testcol" data-col="green"  style="border-left:14px solid #2e7d4f">绿</button>
+      <button id="btn_test_off">退出测试</button>
+      <span class="msg" id="test_msg"></span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>运行日志</h2>
+    <div class="bar" style="flex-wrap:wrap;gap:8px">
+      <button class="ghost" id="btn_log_load">刷新日志</button>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:0">
+        <input type="checkbox" id="log_auto" style="width:auto"> 自动刷新(5秒)
+      </label>
+      <select id="log_tail" style="width:auto;padding:6px 8px">
+        <option value="4096">最近 4KB</option>
+        <option value="16384" selected>最近 16KB</option>
+        <option value="65536">最近 64KB</option>
+      </select>
+      <span class="msg" id="log_msg"></span>
+    </div>
+    <pre id="log_box" style="margin-top:10px;background:#14181d;color:#c8e6c9;font-size:11px;line-height:1.55;padding:12px;border-radius:8px;max-height:360px;overflow:auto;white-space:pre-wrap;word-break:break-all;display:none"></pre>
+    <div class="tip" style="margin-top:8px">日志来自 TF 卡 voice_log.txt（含重启前的记录）。错误行红色、警告行黄色高亮。</div>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>固件升级（OTA）</h2>
+    <div class="tip" style="margin-bottom:10px">
+      当前固件：<span id="ota_ver" class="badge">读取中…</span>
+    </div>
+    <label>选择固件文件（build 目录下的 esp32s3_voice_chat.bin）</label>
+    <input type="file" id="ota_file" accept=".bin">
+    <div id="ota_prog_wrap" style="display:none;margin-top:12px">
+      <div style="background:#eef1f4;border-radius:6px;height:14px;overflow:hidden">
+        <div id="ota_prog" style="background:var(--acc);height:14px;width:0%;transition:width .2s"></div>
+      </div>
+      <div class="tip" id="ota_pct" style="margin-top:4px">0%</div>
+    </div>
+    <div class="bar">
+      <button id="btn_ota">上传并升级</button>
+      <button class="ghost" id="btn_ota_info">刷新版本</button>
+      <span class="msg" id="ota_msg"></span>
+    </div>
+    <div class="bar">
+      <button class="ghost" id="btn_show_quote">预览日历页</button>
+      <span class="msg" id="quote_msg"></span>
+    </div>
+    <div class="tip">升级写入备用分区，校验通过才切换，失败不影响当前固件。上传完成后设备自动重启（约 30 秒），期间语音暂停。</div>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2 id="lib_toggle" style="cursor:pointer;user-select:none;margin-bottom:0;padding-bottom:0;border-bottom:none">
+      菜谱库（存 TF 卡 dishes.json）<span id="lib_arrow" style="float:right;color:#9aa1a9">▸</span>
+    </h2>
+    <div id="lib_body" style="display:none;margin-top:14px">
+    <div class="tip" style="margin-bottom:10px">
+      断网或大模型失败时从这里选菜。可直接增删改，改动立即写卡。
+      <span id="lib_state"></span>
+    </div>
+    <div id="dish_list"><div class="empty">加载中…</div></div>
+    <div class="bar" id="dish_pager" style="display:none;margin-top:4px">
+      <button class="ghost" id="btn_prev_page">上一页</button>
+      <span class="msg" id="page_info"></span>
+      <button class="ghost" id="btn_next_page">下一页</button>
+    </div>
+    <div class="bar">
+      <button id="btn_add_dish">新增菜品</button>
+      <button class="ghost" id="btn_reload_dish">重新读取</button>
+      <button class="ghost" id="btn_reset_dish">恢复内置10道</button>
+      <span class="msg" id="dish_msg"></span>
+    </div>
+    </div>
+  </div>
+
+  <div class="card" id="dish_form" style="display:none">
+    <h2 id="form_title">新增菜品</h2>
+    <label>菜名</label>
+    <input id="d_name" placeholder="例如：番茄炒蛋">
+    <label>适用餐别</label>
+    <select id="d_meal">
+      <option value="any">通用（任何餐别）</option>
+      <option value="breakfast">早餐</option>
+      <option value="lunch">午餐</option>
+      <option value="dinner">晚餐</option>
+    </select>
+    <label>食材与用量（主辅料，顿号分隔）</label>
+    <textarea id="d_ing" rows="2" placeholder="番茄2个、鸡蛋3个、小葱1根"></textarea>
+    <label>调料与用量（顿号分隔）</label>
+    <textarea id="d_seasoning" rows="2" placeholder="盐、糖少许、食用油"></textarea>
+    <label>做法（建议3步，以 1 2 3 编号）</label>
+    <textarea id="d_steps" rows="4" placeholder="1 鸡蛋加盐打散炒熟盛出。2 番茄炒出汁。3 倒回鸡蛋翻匀出锅。"></textarea>
+    <div class="bar">
+      <button id="btn_save_dish">保存</button>
+      <button class="ghost" id="btn_cancel_dish">取消</button>
+      <span class="msg" id="form_msg"></span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const VOICES = {
+  'cosyvoice-v3-flash': [
+    ['longanyang','龙安洋（男声）'],
+    ['longxiaochun_v3','龙小淳（女声）'],
+    ['longanhuan_v3','龙安欢'],
+    ['longxiaoxia_v3','龙小夏'],
+    ['longhua_v3','龙华'],
+    ['longcheng_v3','龙城'],
+    ['longfei_v3','龙飞'],
+    ['longshuo_v3','龙硕'],
+    ['loongbella_v3','Bella']
+  ],
+  'cosyvoice-v2': [
+    ['longxiaochun_v2','龙小淳（女声）'],
+    ['longwan_v2','龙婉'],
+    ['longcheng_v2','龙城'],
+    ['longhua_v2','龙华']
+  ]
+};
+const $ = id => document.getElementById(id);
+let defaultPersona = '';
+
+function fillVoices(model, selected){
+  const list = VOICES[model] || [];
+  $('tts_voice').innerHTML = list.map(([v,n]) =>
+    `<option value="${v}">${n} · ${v}</option>`).join('');
+  if (selected && list.some(([v]) => v === selected)) {
+    $('tts_voice').value = selected;
+  } else if (selected) {
+    $('voice_custom').value = selected;
+  }
+}
+
+function setMsg(el, text, kind){
+  el.textContent = text;
+  el.className = 'msg' + (kind ? ' ' + kind : '');
+}
+
+async function load(){
+  try{
+    const r = await fetch('/api/config');
+    const c = await r.json();
+    defaultPersona = c.default_persona || '';
+    $('ip').textContent = location.host;
+    $('tts_model').value = VOICES[c.tts_model] ? c.tts_model : 'cosyvoice-v3-flash';
+    fillVoices($('tts_model').value, c.tts_voice);
+    const presets = [...$('llm_preset').options].map(o => o.value);
+    if (presets.includes(c.llm_model)) {
+      $('llm_preset').value = c.llm_model;
+    } else {
+      $('llm_preset').value = '__custom';
+    }
+    $('llm_model').value = c.llm_model || '';
+    $('persona').value = c.persona || '';
+    $('memory').value = c.memory || '';
+    curIdleMode = c.idle_mode||0;
+    curScreenMode = c.screen_mode||0;
+    document.querySelectorAll('input[name=idle_mode]').forEach(r => {
+      const v = parseInt(r.value,10);
+      r.checked = (v === curIdleMode) ||
+        (curScreenMode === 2 && curIdleMode === 2 && v === 0);
+    });
+    document.querySelectorAll('input[name=screen_mode]').forEach(r => {
+      r.checked = (parseInt(r.value,10) === curScreenMode);
+    });
+    setIdleEnabled(curScreenMode);
+    setMsg($('save_msg'), '已读取当前设置');
+  }catch(e){
+    setMsg($('save_msg'), '读取失败：' + e.message, 'err');
+  }
+}
+
+async function save(){
+  const model = $('llm_preset').value === '__custom'
+    ? $('llm_model').value.trim() : $('llm_preset').value;
+  if (!model) { setMsg($('save_msg'), '请填写模型名', 'err'); return; }
+  const voice = $('voice_custom').value.trim() || $('tts_voice').value;
+  const body = {
+    llm_model: model,
+    tts_model: $('tts_model').value,
+    tts_voice: voice,
+    persona: $('persona').value.trim() || ' ',
+    memory: $('memory').value.trim() || ' '
+  };
+  $('btn_save').disabled = true;
+  setMsg($('save_msg'), '保存中…');
+  try{
+    const r = await fetch('/api/config', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const j = await r.json();
+    if (j.ok) {
+      setMsg($('save_msg'), '已保存，下次对话生效', 'ok');
+      $('voice_custom').value = '';
+      await load();
+      setMsg($('save_msg'), '已保存，下次对话生效', 'ok');
+    } else {
+      setMsg($('save_msg'), '保存失败：' + (j.error || '未知'), 'err');
+    }
+  }catch(e){
+    setMsg($('save_msg'), '保存失败：' + e.message, 'err');
+  }
+  $('btn_save').disabled = false;
+}
+
+function esc(s){
+  return (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+/* ---------- 排版示意（720x480 缩到 360x240，纯CSS示意） ---------- */
+function thumbQuote(){
+  return `<div style="position:absolute;left:0;top:0;bottom:0;width:118px;background:#c9362c;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 13px">
+    <div style="font-size:9px">2026 · 12月</div><div style="font-size:52px;font-weight:700;font-family:Georgia,serif;line-height:1.1">1</div><div style="font-size:11px">星期二</div></div>
+    <div style="position:absolute;left:133px;right:15px;top:17px">
+    <div style="display:inline-block;background:#2456a6;color:#fff;font-size:8px;padding:1px 7px;border-radius:2px">每日一言</div>
+    <div style="font-size:12px;font-style:italic;font-family:Georgia,serif;margin-top:7px">Stay hungry, stay foolish.</div>
+    <div style="font-size:10px;margin-top:7px;color:#333">求知若饥，虚心若愚。</div></div>
+    <div style="position:absolute;right:15px;bottom:12px"><span style="background:#2e7d4f;color:#fff;font-size:8px;padding:1px 7px;border-radius:8px">—— Steve Jobs</span></div>`;
+}
+function thumbMusic(){
+  return `<div style="position:absolute;left:12px;top:12px;width:165px;height:165px;border:1px solid #111;border-radius:4px;background:linear-gradient(135deg,#3a6ea5,#7fb2d9 45%,#e8b820)"></div>
+    <div style="position:absolute;left:12px;top:198px;width:165px;text-align:center;color:#c9362c;font-size:10px">12月1日 · 星期二</div>
+    <div style="position:absolute;left:191px;right:14px;top:15px">
+    <div style="display:inline-block;background:#2e7d4f;color:#fff;font-size:8px;padding:1px 7px;border-radius:2px">每日歌曲</div>
+    <div style="font-size:17px;font-weight:700;margin-top:6px">晴天</div>
+    <div style="border-bottom:1px solid #111;margin-top:2px"></div>
+    <div style="font-size:11px;color:#333;margin-top:4px">周杰伦</div>
+    <div style="font-size:8px;color:#777;margin-top:2px">专辑《叶惠美》 · 2003</div>
+    <div style="font-size:9px;color:#222;margin-top:10px;border-left:2px solid #e8b820;padding-left:6px;line-height:1.5">前奏的吉他一响就是夏天，适合午后配一杯茶。</div></div>`;
+}
+function thumbRecipe(){
+  const card=(x,name)=>`<div style="position:absolute;left:${x}px;top:38px;width:160px;bottom:5px;border:1px solid #111;border-radius:5px;padding:6px 8px">
+    <div style="text-align:center;font-size:13px;font-weight:700;border-bottom:1px solid #999;padding-bottom:4px">${name}</div>
+    <div style="margin-top:5px"><span style="background:#2456a6;color:#fff;font-size:7px;padding:0 4px;border-radius:2px">食材</span>
+    <span style="font-size:8px"> 牛腩400g、番茄3个</span></div>
+    <div style="margin-top:4px"><span style="background:#e8b820;font-size:7px;padding:0 4px;border-radius:2px">调料</span>
+    <span style="font-size:8px"> 生抽2勺、盐</span></div>
+    <div style="margin-top:4px"><span style="background:#2e7d4f;color:#fff;font-size:7px;padding:0 4px;border-radius:2px">做法</span>
+    <div style="font-size:8px;line-height:1.5;margin-top:2px">1 牛腩焯水切块<br>2 炒番茄下牛腩<br>3 炖50分钟调盐</div></div></div>`;
+  return `<div style="position:absolute;left:0;right:0;top:0;height:27px;background:#2e7d4f;color:#fff;display:flex;align-items:center;padding:0 11px;font-size:12px">12月1日 星期二</div>`
+    + card(8,'番茄炖牛腩') + card(184,'蒜蓉西兰花');
+}
+function previewPhotoName(){
+  /* 优先当前选中照片；否则选一张横幅满屏图；再退第一张 */
+  if (photoSel) return photoSel;
+  if (photoAll.includes('photos/photo_04.jpg')) return 'photos/photo_04.jpg';
+  const wide = photoAll.find(n => /photo_(04|05|10|12|19|20|29)\.jpg$/.test(n));
+  return wide || photoAll[0] || '';
+}
+function thumbPhoto(){
+  const n = previewPhotoName();
+  const img = n ? `<img src="/api/photos/file?name=${encodeURIComponent(n)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : '';
+  return `<div style="position:absolute;inset:0;background:linear-gradient(160deg,#8fb8d9,#d9c9a8 55%,#7d9b76)"></div>${img}
+    <div style="position:absolute;left:4px;bottom:4px;background:#fff;border-radius:3px;font-size:8px;padding:1px 5px">12月1日 星期二</div>
+    <div style="position:absolute;right:6px;top:6px;background:#fff;border-radius:3px;font-size:8px;padding:1px 5px">82%</div>`;
+}
+function thumbBox(inner, label){
+  return `<div style="margin-bottom:10px">
+    ${label?`<div style="font-size:12px;color:#666;margin-bottom:4px">${label}</div>`:''}
+    <div style="width:360px;height:240px;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;background:#fdfdf8">${inner}</div>
+  </div>`;
+}
+function idleThumbByMode(m){
+  return m===1?thumbMusic():m===2?thumbPhoto():thumbQuote();
+}
+function thumbMixed(){
+  return thumbBox(thumbRecipe(), '饭点显示菜谱（其他时间内容见下方「空闲时间显示」预览）');
+}
+
+/* ---------- 屏幕模式：选择→示意→确认 ---------- */
+let smodePending = null, curScreenMode = 0, curIdleMode = 0;
+function smodeThumb(v){
+  if (v===1) return thumbBox(thumbRecipe(), '');
+  if (v===2) return thumbBox(idleThumbByMode(curIdleMode), '');
+  if (v===3) return thumbBox(thumbPhoto(), '');
+  return thumbMixed();
+}
+function fillMixedIdle(){ /* 混合图已含空闲部分，无需另填 */ }
+function setIdleEnabled(mode){
+  /* 混合(0)：名言/歌曲/照片三选；日历(2)：名言/歌曲二选；其他模式隐藏 */
+  const show = (mode === 0 || mode === 2);
+  $('idle_card').style.display = show ? '' : 'none';
+  $('idle_photo_label').style.display = (mode === 0) ? '' : 'none';
+  $('idle_title').textContent = (mode === 2) ? '日历内容' : '空闲时间显示';
+  $('idle_tip').textContent = (mode === 2)
+    ? '日历模式显示名言还是歌曲。选择后先看示意，确认才生效。'
+    : '混合模式的非饭点时段显示什么。选择后先看示意，确认才生效。';
+  if (!show){ $('idle_preview').style.display='none'; $('btn_idle_confirm').style.display='none'; }
+  /* 日历模式下若当前空闲是照片，示意按名言展示（固件日历模式照片会回落名言） */
+}
+document.querySelectorAll('input[name=screen_mode]').forEach(r => {
+  r.onclick = () => {
+    const v = parseInt(r.value,10);
+    setIdleEnabled(v);   /* 混合/日历显示内容选择卡片 */
+    $('smode_thumb').innerHTML = smodeThumb(v);
+    fillMixedIdle();
+    $('smode_preview').style.display='';
+    if (v === curScreenMode){
+      smodePending = null;
+      $('btn_smode_confirm').style.display='none';
+      setMsg($('smode_msg'), '当前正在使用该模式');
+    } else {
+      smodePending = v;
+      $('btn_smode_confirm').style.display='';
+      setMsg($('smode_msg'), '看示意后点「确认切换」生效');
+    }
+  };
+});
+$('btn_smode_confirm').onclick = async () => {
+  if (smodePending === null) return;
+  const btn = $('btn_smode_confirm');
+  btn.disabled = true;
+  btn.textContent = '切换中…';
+  setMsg($('smode_msg'), '正在下发到设备…');
+  let ok = false;
+  try{
+    const j = await (await fetch('/api/config', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({screen_mode: smodePending})})).json();
+    ok = !!j.ok;
+    if (ok){
+      curScreenMode = smodePending;
+      setIdleEnabled(curScreenMode);
+    }
+  }catch(e){}
+  if (ok){
+    btn.style.background = '#15803d';
+    btn.textContent = '✓ 已切换';
+    setMsg($('smode_msg'), '设备已收到，墨水屏约半分钟后更新', 'ok');
+    smodePending = null;
+    setTimeout(() => {
+      btn.style.display='none';
+      btn.disabled = false;
+      btn.style.background = '';
+      btn.textContent = '确认切换';
+      $('smode_preview').style.display='none';
+    }, 2000);
+  } else {
+    btn.disabled = false;
+    btn.textContent = '重试切换';
+    setMsg($('smode_msg'), '切换失败，请重试', 'err');
+  }
+};
+
+/* ---------- 空闲内容：选择→示意→确认（仅混合模式） ---------- */
+let idlePending = null;
+document.querySelectorAll('input[name=idle_mode]').forEach(r => {
+  r.onclick = () => {
+    const v = parseInt(r.value,10);
+    $('idle_thumb').innerHTML = v===1?thumbMusic():v===2?thumbPhoto():thumbQuote();
+    $('idle_preview').style.display='';
+
+    if (v === curIdleMode){
+      idlePending = null;
+      $('btn_idle_confirm').style.display='none';
+      setMsg($('idle_msg'), '当前正在使用该内容');
+    } else {
+      idlePending = v;
+      $('btn_idle_confirm').style.display='';
+      setMsg($('idle_msg'), '看示意后点「确认切换」生效');
+    }
+  };
+});
+$('btn_idle_confirm').onclick = async () => {
+  if (idlePending === null) return;
+  const btn = $('btn_idle_confirm');
+  btn.disabled = true;
+  btn.textContent = '切换中…';
+  setMsg($('idle_msg'), '正在下发到设备…');
+  let ok = false;
+  try{
+    const j = await (await fetch('/api/config', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({idle_mode: idlePending})})).json();
+    ok = !!j.ok;
+    if (ok) curIdleMode = idlePending;
+  }catch(e){}
+  if (ok){
+    btn.style.background = '#15803d';
+    btn.textContent = '✓ 已切换';
+    setMsg($('idle_msg'), '设备已收到，墨水屏约半分钟后更新', 'ok');
+    idlePending = null;
+    setTimeout(() => {
+      btn.style.display='none';
+      btn.disabled = false;
+      btn.style.background = '';
+      btn.textContent = '确认切换';
+      $('idle_preview').style.display='none';
+    }, 2000);
+  } else {
+    btn.disabled = false;
+    btn.textContent = '重试切换';
+    setMsg($('idle_msg'), '切换失败，请重试', 'err');
+  }
+};
+
+$('btn_preview_idle').onclick = async () => {
+  setMsg($('idle_msg'), '已请求，刷屏约需半分钟…');
+  try{
+    const j = await (await fetch('/api/screen/idle', {method:'POST'})).json();
+    setMsg($('idle_msg'), j.ok ? '墨水屏稍后显示' : '请求失败', j.ok?'ok':'err');
+  }catch(e){ setMsg($('idle_msg'), '请求失败：'+e.message, 'err'); }
+};
+
+/* ---------- 照片管理（分页＋缩略图顺序加载） ---------- */
+const PHOTO_PAGE_SIZE = 8;
+let photoPage = 0, photoAll = [], photoSel = '', photoLoadSeq = 0;
+
+/* 设备只有2个HTTP连接：几十张图并发请求会互相挤掉导致破图。
+ * 逐张顺序 fetch 成 blob 再显示，失败自动重试2次。 */
+async function loadThumbsSeq(seq){
+  const imgs = document.querySelectorAll('#photo_list img[data-name]');
+  for (const img of imgs){
+    if (seq !== photoLoadSeq) return;   /* 已翻页/刷新，停止旧队列 */
+    const url = '/api/photos/file?name=' + encodeURIComponent(img.dataset.name);
+    for (let t = 0; t < 3; t++){
+      try{
+        const r = await fetch(url, {cache:'no-store'});
+        if (!r.ok) throw new Error(r.status);
+        const b = await r.blob();
+        if (seq !== photoLoadSeq) return;
+        img.src = URL.createObjectURL(b);
+        break;
+      }catch(e){
+        if (t === 2){ img.alt = '加载失败'; }
+        else await new Promise(r => setTimeout(r, 800));
+      }
+    }
+  }
+}
+
+function renderPhotoPage(){
+  const box = $('photo_list');
+  const pages = Math.max(1, Math.ceil(photoAll.length / PHOTO_PAGE_SIZE));
+  if (photoPage >= pages) photoPage = pages - 1;
+  if (photoPage < 0) photoPage = 0;
+  if (!photoAll.length){
+    box.innerHTML = '<div class="empty">卡内还没有照片，先上传一张</div>';
+    $('photo_pager').style.display = 'none';
+    return;
+  }
+  const start = photoPage * PHOTO_PAGE_SIZE;
+  box.innerHTML = photoAll.slice(start, start + PHOTO_PAGE_SIZE).map(p => `
+    <div style="width:150px">
+      <img data-name="${esc(p)}" alt="加载中…"
+        style="width:150px;height:100px;object-fit:cover;border-radius:6px;border:2px solid ${p===photoSel?'var(--acc)':'#ddd'};background:#f0f0f0">
+      <div style="font-size:12px;color:#666;margin:4px 0;word-break:break-all">${esc(p)}</div>
+      <div style="display:flex;gap:6px">
+        <button class="ghost" style="padding:4px 10px;font-size:12px" onclick="selectPhoto('${esc(p)}')">${p===photoSel?'显示中':'显示'}</button>
+        ${p.startsWith('photos/')?`<button class="ghost" style="padding:4px 10px;font-size:12px" onclick="delPhoto('${esc(p)}')">删除</button>`:''}
+      </div>
+    </div>`).join('');
+  $('photo_pager').style.display = pages > 1 ? '' : 'none';
+  $('photo_page_info').textContent = `第 ${photoPage+1} / ${pages} 页（共 ${photoAll.length} 张）`;
+  $('btn_photo_prev').disabled = photoPage === 0;
+  $('btn_photo_next').disabled = photoPage >= pages - 1;
+  loadThumbsSeq(++photoLoadSeq);
+}
+
+async function loadPhotos(){
+  try{
+    const j = await (await fetch('/api/photos')).json();
+    photoAll = j.photos || [];
+    photoSel = j.selected || '';
+    renderPhotoPage();
+    /* 照片示意若正在显示，用真实照片刷新 */
+    if ($('smode_preview').style.display !== 'none' && smodePending === 3){
+      $('smode_thumb').innerHTML = thumbBox(thumbPhoto(), '');
+    }
+
+    if ($('idle_preview').style.display !== 'none' && idlePending === 2){
+      $('idle_thumb').innerHTML = thumbPhoto();
+    }
+  }catch(e){
+    $('photo_list').innerHTML = '<div class="empty">读取失败</div>';
+  }
+}
+$('btn_photo_prev').onclick = () => { photoPage--; renderPhotoPage(); };
+$('btn_photo_next').onclick = () => { photoPage++; renderPhotoPage(); };
+async function selectPhoto(p){
+  try{
+    const j = await (await fetch('/api/photos/select', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:p})})).json();
+    setMsg($('photo_msg'), j.ok ? '已选择，空闲时段显示该照片' : '选择失败', j.ok?'ok':'err');
+    loadPhotos();
+  }catch(e){ setMsg($('photo_msg'), '选择失败：'+e.message, 'err'); }
+}
+async function delPhoto(p){
+  if (!confirm('删除照片「'+p+'」？')) return;
+  try{
+    const j = await (await fetch('/api/photos/remove', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:p})})).json();
+    setMsg($('photo_msg'), j.ok ? '已删除' : '删除失败', j.ok?'ok':'err');
+    loadPhotos();
+  }catch(e){ setMsg($('photo_msg'), '删除失败：'+e.message, 'err'); }
+}
+$('btn_photo_reload').onclick = loadPhotos;
+$('btn_photo_upload').onclick = async () => {
+  const f = $('photo_file').files[0];
+  if (!f){ setMsg($('photo_msg'), '请先选择 .jpg 照片', 'err'); return; }
+  if (f.size > 4*1024*1024){ setMsg($('photo_msg'), '照片超过4MB', 'err'); return; }
+  setMsg($('photo_msg'), '上传中…');
+  $('btn_photo_upload').disabled = true;
+  try{
+    const r = await fetch('/api/photos/upload?name='+encodeURIComponent(f.name), {
+      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body: f});
+    const j = await r.json();
+    setMsg($('photo_msg'), j.ok ? '已存到TF卡' : '上传失败：'+(j.error||''), j.ok?'ok':'err');
+    if (j.ok) loadPhotos();
+  }catch(e){ setMsg($('photo_msg'), '上传失败：'+e.message, 'err'); }
+  $('btn_photo_upload').disabled = false;
+};
+
+async function loadHist(){
+  try{
+    const r = await fetch('/api/history');
+    const j = await r.json();
+    const box = $('hist');
+    if (!j.items || !j.items.length) {
+      box.innerHTML = '<div class="empty">还没有对话记录</div>';
+      return;
+    }
+    box.innerHTML = j.items.map(it =>
+      `<div class="hist"><div class="u">我：${esc(it.user)}</div><div class="a">助手：${esc(it.assistant)}</div></div>`
+    ).join('');
+  }catch(e){
+    $('hist').innerHTML = '<div class="empty">读取失败</div>';
+  }
+}
+
+$('tts_model').onchange = () => { $('voice_custom').value=''; fillVoices($('tts_model').value); };
+$('llm_preset').onchange = () => {
+  if ($('llm_preset').value !== '__custom') $('llm_model').value = $('llm_preset').value;
+};
+$('btn_save').onclick = save;
+$('btn_reload').onclick = load;
+$('btn_default_persona').onclick = () => { $('persona').value = defaultPersona; };
+$('btn_refresh_hist').onclick = loadHist;
+$('btn_clear_hist').onclick = async () => {
+  try{
+    await fetch('/api/history/clear', {method:'POST'});
+    setMsg($('hist_msg'), '已清空', 'ok');
+    loadHist();
+  }catch(e){ setMsg($('hist_msg'), '清空失败', 'err'); }
+};
+
+$('btn_show_quote').onclick = async () => {
+  setMsg($('quote_msg'), '已请求，刷屏约需半分钟…');
+  try{
+    const j = await (await fetch('/api/screen/quote', {method:'POST'})).json();
+    setMsg($('quote_msg'), j.ok ? '墨水屏稍后显示日历页' : '请求失败', j.ok ? 'ok' : 'err');
+  }catch(e){ setMsg($('quote_msg'), '请求失败：'+e.message, 'err'); }
+};
+
+/* ---------- 运行日志 ---------- */
+let logTimer = null;
+async function loadLog(){
+  const box = $('log_box');
+  try{
+    const r = await fetch('/api/log?tail=' + $('log_tail').value);
+    const txt = await r.text();
+    const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const html = txt.split('\n').map(l => {
+      const e = esc(l);
+      if (/ E \(\d+\)/.test(l)) return '<span style="color:#ff8a80">'+e+'</span>';
+      if (/ W \(\d+\)/.test(l)) return '<span style="color:#ffe082">'+e+'</span>';
+      return e;
+    }).join('\n');
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.innerHTML = html || '（暂无日志，TF 卡未挂载？）';
+    box.style.display = 'block';
+    if (atBottom || !box.dataset.loaded) box.scrollTop = box.scrollHeight;
+    box.dataset.loaded = '1';
+    setMsg($('log_msg'), '更新于 ' + new Date().toLocaleTimeString(), 'ok');
+  }catch(e){ setMsg($('log_msg'), '读取失败：'+e.message, 'err'); }
+}
+$('btn_log_load').onclick = loadLog;
+$('log_tail').onchange = loadLog;
+$('log_auto').onchange = e => {
+  if (e.target.checked){ loadLog(); logTimer = setInterval(loadLog, 5000); }
+  else { clearInterval(logTimer); logTimer = null; }
+};
+
+/* ---------- 屏幕测试：纯色全屏 ---------- */
+const TEST_CN = {black:'黑色',white:'白色',yellow:'黄色',red:'红色',blue:'蓝色',green:'绿色'};
+async function sendTest(col){
+  const label = col==='off' ? '退出测试' : TEST_CN[col];
+  setMsg($('test_msg'), '已请求'+label+'，刷屏约十几秒…');
+  try{
+    const j = await (await fetch('/api/screen/test', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({color:col})})).json();
+    setMsg($('test_msg'), j.ok ? (col==='off' ? '已退出，恢复正常内容' : '屏幕稍后显示'+label+'全屏') : ('失败：'+(j.error||'')), j.ok?'ok':'err');
+  }catch(e){ setMsg($('test_msg'), '请求失败：'+e.message, 'err'); }
+}
+document.querySelectorAll('.testcol').forEach(b => b.onclick = () => sendTest(b.dataset.col));
+$('btn_test_off').onclick = () => sendTest('off');
+
+/* 菜谱库折叠开关 */
+$('lib_toggle').onclick = () => {
+  const body = $('lib_body');
+  const open = body.style.display === 'none';
+  body.style.display = open ? '' : 'none';
+  $('lib_arrow').textContent = open ? '▾' : '▸';
+  $('lib_toggle').style.borderBottom = open ? '1px solid var(--line)' : 'none';
+  $('lib_toggle').style.paddingBottom = open ? '10px' : '0';
+  $('lib_toggle').style.marginBottom = open ? '0' : '0';
+};
+
+/* ---------- 菜谱库（分页） ---------- */
+const MEAL_CN = {any:'通用', breakfast:'早餐', lunch:'午餐', dinner:'晚餐'};
+const PAGE_SIZE = 5;
+let editingOrig = null;   // null=新增，否则为被改菜的原名
+let dishPage = 0;
+
+function renderDishPage(){
+  const all = window._dishes || [];
+  const box = $('dish_list');
+  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
+  if (dishPage >= pages) dishPage = pages - 1;
+  if (dishPage < 0) dishPage = 0;
+  if (!all.length){
+    box.innerHTML = '<div class="empty">库为空</div>';
+    $('dish_pager').style.display = 'none';
+    return;
+  }
+  const start = dishPage * PAGE_SIZE;
+  box.innerHTML = all.slice(start, start + PAGE_SIZE).map((d,k) => {
+    const i = start + k;   // 全库索引，编辑/删除用
+    return `
+      <div class="dish">
+        <div class="dn">${esc(d.name)}<span class="tag" style="margin-left:8px">${MEAL_CN[d.meal]||'通用'}</span></div>
+        <div class="dd">食材：${esc(d.ing)}</div>
+        ${d.seasoning ? `<div class="dd">调料：${esc(d.seasoning)}</div>` : ''}
+        <div class="dd">做法：${esc(d.steps)}</div>
+        <div class="da">
+          <button class="ghost" onclick="editDish(${i})">编辑</button>
+          <button class="ghost" onclick="delDish(${i})">删除</button>
+        </div>
+      </div>`;
+  }).join('');
+  $('dish_pager').style.display = pages > 1 ? '' : 'none';
+  $('page_info').textContent = `第 ${dishPage+1} / ${pages} 页`;
+  $('btn_prev_page').disabled = dishPage === 0;
+  $('btn_next_page').disabled = dishPage >= pages - 1;
+}
+
+async function loadDishes(){
+  try{
+    const j = await (await fetch('/api/dishes')).json();
+    $('lib_state').textContent = j.readonly
+      ? '（TF 卡不可用，当前只读）' : `（共 ${j.count} 道）`;
+    window._dishes = j.dishes || [];
+    renderDishPage();
+  }catch(e){
+    $('dish_list').innerHTML = '<div class="empty">读取失败</div>';
+  }
+}
+$('btn_prev_page').onclick = () => { dishPage--; renderDishPage(); };
+$('btn_next_page').onclick = () => { dishPage++; renderDishPage(); };
+
+function openForm(d, orig){
+  editingOrig = orig;
+  $('form_title').textContent = orig ? '编辑菜品' : '新增菜品';
+  $('d_name').value = d ? d.name : '';
+  $('d_meal').value = d ? (d.meal||'any') : 'any';
+  $('d_ing').value = d ? d.ing : '';
+  $('d_seasoning').value = d ? (d.seasoning||'') : '';
+  $('d_steps').value = d ? d.steps : '';
+  setMsg($('form_msg'), '');
+  $('dish_form').style.display = '';
+  $('dish_form').scrollIntoView({behavior:'smooth'});
+}
+function editDish(i){ openForm(window._dishes[i], window._dishes[i].name); }
+async function delDish(i){
+  const d = window._dishes[i];
+  if (!confirm('删除「'+d.name+'」？')) return;
+  const r = await fetch('/api/dishes/remove',{method:'POST',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:d.name})});
+  const j = await r.json();
+  setMsg($('dish_msg'), j.ok ? '已删除' : ('失败：'+j.error), j.ok?'ok':'err');
+  loadDishes();
+}
+$('btn_add_dish').onclick = () => openForm(null, null);
+$('btn_cancel_dish').onclick = () => { $('dish_form').style.display='none'; };
+$('btn_reload_dish').onclick = loadDishes;
+$('btn_reset_dish').onclick = async () => {
+  if (!confirm('用内置 10 道家常菜覆盖当前菜谱库？')) return;
+  const j = await (await fetch('/api/dishes/reset',{method:'POST'})).json();
+  setMsg($('dish_msg'), j.ok ? '已恢复内置菜谱' : ('失败：'+j.error), j.ok?'ok':'err');
+  loadDishes();
+};
+$('btn_save_dish').onclick = async () => {
+  const body = {
+    name: $('d_name').value.trim(),
+    meal: $('d_meal').value,
+    ing: $('d_ing').value.trim(),
+    seasoning: $('d_seasoning').value.trim(),
+    steps: $('d_steps').value.trim()
+  };
+  if (!body.name){ setMsg($('form_msg'),'菜名不能为空','err'); return; }
+  const url = editingOrig ? '/api/dishes/update' : '/api/dishes/add';
+  if (editingOrig) body.orig = editingOrig;
+  setMsg($('form_msg'),'保存中…');
+  try{
+    const j = await (await fetch(url,{method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})).json();
+    if (j.ok){
+      setMsg($('dish_msg'), editingOrig?'已更新':'已新增', 'ok');
+      $('dish_form').style.display='none';
+      loadDishes();
+    } else {
+      setMsg($('form_msg'), '失败：'+j.error, 'err');
+    }
+  }catch(e){ setMsg($('form_msg'),'失败：'+e.message,'err'); }
+};
+
+/* ---------- OTA 固件升级 ---------- */
+async function loadOtaInfo(){
+  try{
+    const j = await (await fetch('/api/ota')).json();
+    $('ota_ver').textContent = `${j.version} · ${j.build_date} ${j.build_time} · 分区 ${j.partition}`;
+  }catch(e){
+    $('ota_ver').textContent = '读取失败';
+  }
+}
+$('btn_ota_info').onclick = loadOtaInfo;
+$('btn_ota').onclick = () => {
+  const f = $('ota_file').files[0];
+  if (!f){ setMsg($('ota_msg'),'请先选择 .bin 固件文件','err'); return; }
+  if (!f.name.endsWith('.bin')){ setMsg($('ota_msg'),'只支持 .bin 固件文件','err'); return; }
+  if (!confirm(`上传「${f.name}」（${(f.size/1048576).toFixed(1)}MB）并升级？\n设备将自动重启，期间语音暂停约30秒。`)) return;
+  $('btn_ota').disabled = true;
+  $('ota_prog_wrap').style.display = '';
+  $('ota_prog').style.width = '0%';
+  $('ota_pct').textContent = '0%';
+  setMsg($('ota_msg'),'上传中…');
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST','/api/ota');
+  xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.timeout = 300000;
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable){
+      const p = Math.round(e.loaded / e.total * 100);
+      $('ota_prog').style.width = p + '%';
+      $('ota_pct').textContent = p + '%' + (p >= 100 ? ' · 设备校验写入中…' : '');
+    }
+  };
+  xhr.onload = () => {
+    let j = {};
+    try{ j = JSON.parse(xhr.responseText); }catch(e){}
+    if (xhr.status === 200 && j.ok){
+      setMsg($('ota_msg'),'升级成功，设备重启中，约30秒后自动刷新…','ok');
+      setTimeout(async () => {
+        for (let i = 0; i < 20; i++){
+          try{
+            await fetch('/api/ota', {cache:'no-store'});
+            location.reload();
+            return;
+          }catch(e){ await new Promise(r => setTimeout(r, 3000)); }
+        }
+        setMsg($('ota_msg'),'设备暂未恢复，请手动刷新页面','err');
+        $('btn_ota').disabled = false;
+      }, 15000);
+    } else {
+      setMsg($('ota_msg'),'升级失败：' + (j.error || xhr.status || '网络错误'),'err');
+      $('btn_ota').disabled = false;
+    }
+  };
+  xhr.onerror = () => { setMsg($('ota_msg'),'上传失败：网络错误','err'); $('btn_ota').disabled = false; };
+  xhr.ontimeout = () => { setMsg($('ota_msg'),'上传超时','err'); $('btn_ota').disabled = false; };
+  xhr.send(f);
+};
+
+load();
+loadHist();
+loadDishes();
+loadOtaInfo();
+loadPhotos();
+setInterval(loadHist, 60000);
+</script>
+</body>
+</html>

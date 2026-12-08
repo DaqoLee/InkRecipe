@@ -1,0 +1,16 @@
+## IDF Component Manager Manifest File
+dependencies:
+  idf: ">=5.3"
+
+  # WebSocket 客户端（语音识别 / 语音合成）
+  # S3 自带 Wi-Fi、麦克风与功放都是标准 I2S 器件，
+  # 不再需要 P4 版的编解码器驱动和 Wi-Fi 远程组件
+  espressif/esp_websocket_client: "^1.5.0"
+
+  # JPEG 解码（TF 卡图片显示到墨水屏）
+  espressif/esp_new_jpeg: "^1.0.2"
+
+  # 离线语音唤醒（MultiNet 中文命令「你好千问」）
+  espressif/esp-sr: "^2.6.2"
+  # 二维码生成（长按电源键显示后台链接二维码）
+  espressif/qrcode: "^0.1.0"
