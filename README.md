@@ -19,7 +19,7 @@
 
 ![洞洞板照片墙上的电子相册模式](docs/images/photowall.jpg)
 
-白色外壳为 3D 打印（橙色边框/旋钮可按喜好换色），背部磁吸可贴冰箱，也可立桌面、挂洞洞板。
+白色外壳为 3D 打印（橙色边框/旋钮可按喜好换色），背部磁吸可贴冰箱，也可立桌面、挂洞洞板。外壳 3D 模型（STEP 格式，共 5 个零件：底座、盖子、按键盖、支撑、屏幕垫）开源在 [`hardware/case/`](hardware/case/)，可直接导入 CAD 修改或切片打印。
 
 ## 功能一览
 
@@ -143,6 +143,7 @@ API Key 在 [阿里云百炼控制台](https://bailian.console.aliyun.com) 创�
 │   ├── power_mgr.c         # 电源键手势状态机
 │   ├── battery.c           # 电压曲线电量
 │   └── fonts/              # 文楷 + EB Garamond 子集（均 OFL）
+├── hardware/case/          # 外壳 3D 模型（STEP：底座/盖子/按键盖/支撑/屏幕垫）
 ├── prebuilt/srmodels.bin   # 离线唤醒模型镜像（烧到 0xC20000）
 ├── partitions.csv          # 双 OTA 6MB + model 分区
 └── AGENT.md                # AI Agent 复刻指令书
