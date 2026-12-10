@@ -46,6 +46,8 @@
 | 电源键 | 轻触按键 | 接 GPIO18；配合 GPIO8 电源锁存电路实现软开关机 |
 | 电池 | 3.7V 锂电池 674040 1300mAh | [购买链接](https://item.taobao.com/item.htm?id=38581246522&skuId=4436041340396)，MX1.25 **反向**插头（注意极性，接反会烧板）；100K/100K 分压接 GPIO4 测电压 |
 
+PCB 原理图、板图与 BOM 开源在嘉立创开源硬件平台：[InkRecipe 非遗实践指南](https://oshwhub.com/daqolee/project_gceskkkq)，可直接克隆工程打板。
+
 接线引脚定义见源码 `main/app_config.h`（麦克风/功放/屏幕/TF 卡/按键全部宏定义）。
 注意：GPIO35/36/37 被八线 PSRAM 占用，不可用作外设；INMP441 只能接 3.3V；所有器件与主控共地。
 
